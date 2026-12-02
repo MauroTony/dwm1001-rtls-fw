@@ -914,7 +914,7 @@ no mesmo referencial das âncoras.
 |----|-------|----------|
 | T4.9 | Tempo de execução do EKF na placa (`k_cycle_get_32`) | ≤ 1 ms |
 | T4.10 | Grade de 9 pontos marcados; 2 min parado em cada | RMSE ≤ 15 cm (2D, LOS) |
-| T4.11 | Percurso numa linha marcada a passo lento | erro ao longo do percurso registrado (E6) |
+| T4.11 | Percurso numa linha marcada ao longo de y (x = 394 mm, y de 0,2 a 1,7 m), tag na altura gravada (620 mm) num carrinho ou cabo, sem o corpo entre ela e as âncoras; várias passadas | erro transversal RMS ≤ 15 cm (E6) |
 
 ```bash
 # T4.9: no resumo de 10 s, a linha
@@ -926,7 +926,8 @@ python -m serial.tools.miniterm <COM de T1> 115200
 python tools/rtls_log.py capture --port <COM de T1> --out captures/T4.10_p1.csv --seconds 120
 python tools/rtls_log.py pos captures/T4.10_p1_pos.csv --true-pos <x>,<y> --skip 10
 
-# T4.11
+# T4.11: erro transversal = distância de cada posição à reta entre as marcas,
+# só no trecho entre elas; relate RMS, média, desvio e percentil 95 de |e|
 python tools/rtls_log.py capture --port <COM de T1> --out captures/T4.11_linha.csv --seconds 60
 python tools/rtls_log.py pos captures/T4.11_linha_pos.csv
 ```
@@ -934,7 +935,7 @@ python tools/rtls_log.py pos captures/T4.11_linha_pos.csv
 ### Critério de aceite
 
 - [x] T4.3 e T4.4 em simulação (na placa, 01/11/2026)
-- [ ] T4.9 ≤ 1 ms e T4.10 RMSE ≤ 15 cm
+- [ ] T4.9 ≤ 1 ms, T4.10 RMSE ≤ 15 cm e T4.11 erro transversal RMS ≤ 15 cm
 
 ### Registrar
 
