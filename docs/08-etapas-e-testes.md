@@ -286,11 +286,21 @@ python tools/rtls_log.py stats captures/T2.2_5m.csv --true-distance 5.0
 > N mensagens`. Nesse caso a captura está incompleta: taxas de sucesso e de
 > entrega calculadas sobre ela saem mais baixas que a real.
 
+> [!NOTE]
+> Ao abrir a porta, o J-Link pode entregar linhas que ficaram no buffer desde
+> a captura anterior, com o `t_ms` de antes. Uma só já distorce a análise: no
+> T2.4 (T1–A2, 3 m), uma linha de 5909 mm levava o desvio de 14 para 89 mm.
+> O `capture` e todos os comandos que leem CSV descartam as linhas iniciais
+> separadas das seguintes por um salto de mais de 1 s (ou com o relógio
+> voltando). Só as 32 primeiras linhas são examinadas, para não cortar lacunas
+> reais. Quando isso acontece, aparece a mensagem `N linha(s) inicial(is)
+> descartada(s)`.
+
 **Saída do `stats`:**
 
 | Campo | Significado |
 |-------|-------------|
-| 1ª linha | rodadas, duração e taxa em Hz (rodadas ÷ intervalo do `t_ms`: uma linha que sobrou da captura anterior no começo do arquivo derruba a taxa sem mudar a média) |
+| 1ª linha | rodadas, duração e taxa em Hz (rodadas ÷ intervalo do `t_ms`) |
 | `n` / `sucesso` | distâncias da âncora / `n` ÷ rodadas |
 | `média mm` / `bruta mm` | média corrigida pelo viés de RSL / antes da correção |
 | `desvio` | desvio-padrão (mm) |

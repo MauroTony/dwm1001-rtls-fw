@@ -54,6 +54,13 @@ GW_FIELDS = ["tag", "round", "t_ms", "x_mm", "y_mm", "z_mm", "sx_mm", "sy_mm", "
 # Linha do log do Zephyr quando o buffer do log diferido enche: o CSV
 # (printk via CONFIG_LOG_PRINTK) perdeu linhas.
 DROPPED_RE = re.compile(r"--- (\d+) messages dropped ---")
+# Ao abrir a porta, o J-Link pode entregar linhas que ficaram no buffer desde a
+# captura anterior. Elas vêm no início, antes de um salto no relógio: as linhas
+# iniciais separadas das seguintes por mais de STALE_GAP_MS (ou com o relógio
+# voltando) são descartadas. Só as STALE_WINDOW primeiras linhas são olhadas,
+# para não cortar uma lacuna real no meio da captura.
+STALE_GAP_MS = 1000
+STALE_WINDOW = 32
 # Colunas que ficam como texto (IDs em hexadecimal).
 TEXT_FIELDS = ("anchor", "tag")
 # RTLS_POS_FLAG_* (include/rtls/frames.h)
@@ -109,15 +116,41 @@ def pos_path(out):
     return sibling_path(out, "_pos")
 
 
+def row_time(row):
+    """Relógio da linha: o do gateway no CSV P (várias tags), senão o da tag."""
+    return row["gw_ms"] if row.get("gw_ms") is not None else row["t_ms"]
+
+
+def stale_prefix(rows):
+    """Quantas linhas iniciais são sobra de uma captura anterior (STALE_GAP_MS)."""
+    window = rows[:STALE_WINDOW]
+    cut = 0
+    for i in range(1, len(window)):
+        gap = row_time(window[i]) - row_time(window[i - 1])
+        if gap > STALE_GAP_MS or gap < 0:
+            cut = i
+    return cut
+
+
+def stale_note(path, rows, cut):
+    first, kept = row_time(rows[0]), row_time(rows[cut])
+    return (f"{path}: {cut} linha(s) inicial(is) descartada(s), sobra de uma captura anterior "
+            f"(relógio {first} -> {kept} ms)")
+
+
 def load(path):
     with open(path, newline="") as f:
-        return [
+        rows = [
             {
                 k: (v if k in TEXT_FIELDS else int(v) if v not in (None, "") else None)
                 for k, v in row.items()
             }
             for row in csv.DictReader(f)
         ]
+    cut = stale_prefix(rows)
+    if cut:
+        print(stale_note(path, rows, cut))
+    return rows[cut:]
 
 
 def by_anchor(rows):
@@ -160,11 +193,30 @@ def cmd_capture(args):
          "what": "posições no gateway"},
     ]
     for sink in sinks:
-        sink.update(file=None, writer=None, count=0)
+        # As primeiras STALE_WINDOW linhas esperam em "pending" até dar para ver
+        # se há sobra da captura anterior; depois, cada linha vai direto ao arquivo.
+        sink.update(file=None, writer=None, count=0, pending=[], stale=0)
     dropped = 0
+
+    def write(sink, rows):
+        if not rows:
+            return
+        if sink["writer"] is None:
+            sink["file"] = open(sink["path"], "w", newline="")
+            sink["writer"] = csv.DictWriter(sink["file"], fieldnames=sink["fields"])
+            sink["writer"].writeheader()
+        sink["writer"].writerows(rows)
+        sink["count"] += len(rows)
+
+    def flush_pending(sink):
+        pending, sink["pending"] = sink["pending"], None
+        if pending:
+            sink["stale"] = stale_prefix(pending)
+            write(sink, pending[sink["stale"]:])
 
     deadline = time.monotonic() + args.seconds if args.seconds else None
     with serial.Serial(args.port, args.baud, timeout=1) as port:
+        port.reset_input_buffer()
         print(f"Capturando {args.port} -> {args.out} (Ctrl+C para parar)")
         try:
             while deadline is None or time.monotonic() < deadline:
@@ -180,23 +232,28 @@ def cmd_capture(args):
                     row = sink["parse"](line)
                     if not row:
                         continue
-                    if sink["writer"] is None:
-                        sink["file"] = open(sink["path"], "w", newline="")
-                        sink["writer"] = csv.DictWriter(sink["file"], fieldnames=sink["fields"])
-                        sink["writer"].writeheader()
-                    sink["writer"].writerow(row)
-                    sink["count"] += 1
+                    if sink["pending"] is None:
+                        write(sink, [row])
+                    else:
+                        sink["pending"].append(row)
+                        if len(sink["pending"]) >= STALE_WINDOW:
+                            flush_pending(sink)
                     break
         except KeyboardInterrupt:
             pass
         finally:
             for sink in sinks:
+                flush_pending(sink)
                 if sink["file"]:
                     sink["file"].close()
 
     written = [sink for sink in sinks if sink["count"]]
     for sink in written:
         print(f"{sink['count']} {sink['what']} gravadas em {sink['path']}")
+    for sink in sinks:
+        if sink["stale"]:
+            print(f"{sink['stale']} linha(s) inicial(is) de {sink['what']} descartada(s): "
+                  "sobra de uma captura anterior, antes de um salto no relógio")
     if not written:
         print("nenhuma linha R, L ou P recebida: confira a porta e o firmware (--echo mostra tudo)")
     if dropped:

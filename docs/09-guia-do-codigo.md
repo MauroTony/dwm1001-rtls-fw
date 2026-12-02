@@ -139,7 +139,7 @@ flowchart TB
 | [`include/rtls`](../include/rtls) | headers públicos de todas as bibliotecas | — |
 | [`samples/uwb_pingpong`](../samples/uwb_pingpong) | bancada do driver (M1) | 🧪 |
 | [`tests/unit`](../tests/unit) | 45 testes ztest | ✅ |
-| [`tools/rtls_log.py`](../tools/rtls_log.py) | captura CSV, estatística de distâncias e posições, calibração de antena | ✅ |
+| [`tools/rtls_log.py`](../tools/rtls_log.py) | captura CSV, estatística de distâncias e posições, calibração de antena; descarta as linhas iniciais que sobram da captura anterior (`STALE_GAP_MS` = 1 s, `STALE_WINDOW` = 32 linhas) | ✅ |
 | [`scripts/`](../scripts) | setup Windows/Linux, ativação, lista de placas | ✅ |
 
 ### 1.4 O que entra em cada firmware
