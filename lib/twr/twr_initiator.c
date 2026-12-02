@@ -69,13 +69,17 @@ int rtls_twr_initiator_init(const struct rtls_twr_initiator_cfg *cfg)
 
 /*
  * Recebe os RESPs (um por âncora) até todos chegarem ou a janela fechar. A
- * janela termina no meio do slot do FINAL: se uma âncora faltar, ainda sobra
- * meio slot para programar o FINAL a tempo.
+ * janela é contada do POLL pelo relógio do DW1000, e não de quando a thread
+ * voltou do envio, e fecha TWR_RESP_TAIL_US depois do último slot. Assim, se
+ * uma âncora faltar, ainda sobra quase um slot para programar o FINAL.
  */
-static int collect_responses(struct resp_slot resp[], uint8_t n)
+static int collect_responses(struct resp_slot resp[], uint8_t n, uint64_t poll_tx)
 {
-	const k_timepoint_t deadline = sys_timepoint_calc(
-		K_USEC(TWR_REPLY_US + (n - 1) * TWR_SLOT_US + TWR_SLOT_US / 2));
+	/* A diferença tem no máximo 40 bits (~17 s) e cabe em 32 bits em µs. */
+	const uint32_t since_poll_us =
+		(uint32_t)rtls_dw_ticks_to_us(rtls_dw_ts_diff(dw1000_sys_time(), poll_tx));
+	const k_timepoint_t deadline = sys_timepoint_calc(K_USEC(rtls_twr_resp_wait_us(
+		TWR_REPLY_US, TWR_SLOT_US, n, TWR_RESP_TAIL_US, since_poll_us)));
 	struct rtls_msg_resp msg;
 	struct rtls_mac_hdr hdr;
 	struct dw1000_rx_info info;
@@ -196,7 +200,7 @@ int rtls_twr_initiator_run_round(struct rtls_range_set *out)
 		goto done;
 	}
 
-	received = collect_responses(resp, n);
+	received = collect_responses(resp, n, poll_tx);
 	if (received == 0) {
 		err = -ENODATA;
 		goto done;

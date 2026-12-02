@@ -99,6 +99,31 @@ ZTEST(twr_math, test_slot_time_wraps_at_40_bits)
 	zassert_equal(rtls_twr_slot_ts(0, 1000, 1000, 0), 63897600ULL);
 }
 
+ZTEST(twr_math, test_resp_window_counted_from_poll)
+{
+	/* 4 âncoras, T_reply = T_slot = 1 ms, cauda de 150 µs: fecha 4150 µs após o POLL. */
+	zassert_equal(rtls_twr_resp_wait_us(1000, 1000, 4, 150, 0), 4150);
+
+	/* A thread volta do envio 140 µs depois do POLL, que caiu perto do wrap. */
+	const uint64_t poll_tx = RTLS_DW_TS_MASK - 100;
+	const uint64_t now = (poll_tx + rtls_us_to_dw_ticks(140)) & RTLS_DW_TS_MASK;
+	const uint32_t since = (uint32_t)rtls_dw_ticks_to_us(rtls_dw_ts_diff(now, poll_tx));
+
+	zassert_equal(rtls_twr_resp_wait_us(1000, 1000, 4, 150, since), 4010);
+
+	/* Do fim da janela ao FINAL (slot N = 4) sobram 850 µs. */
+	zassert_equal(1000 + 4 * 1000 - (since + rtls_twr_resp_wait_us(1000, 1000, 4, 150, since)),
+		      850);
+
+	/* Janela já fechada: não espera nada. */
+	zassert_equal(rtls_twr_resp_wait_us(1000, 1000, 4, 150, 4150), 0);
+	zassert_equal(rtls_twr_resp_wait_us(1000, 1000, 4, 150, 9000), 0);
+
+	/* Uma âncora só tem o primeiro slot; N = 0 não estoura. */
+	zassert_equal(rtls_twr_resp_wait_us(1000, 1000, 1, 150, 0), 1150);
+	zassert_equal(rtls_twr_resp_wait_us(1000, 1000, 0, 150, 0), 1150);
+}
+
 /*
  * Correção de viés por RSL (APS011). Valores esperados calculados à mão:
  * RSL(d) = -14,3 + 169,5362 - 218,2284 - 20 log10(d) = -62,992 - 20 log10(d).

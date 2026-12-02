@@ -64,6 +64,22 @@ static inline uint64_t rtls_twr_slot_ts(uint64_t base, uint32_t reply_us, uint32
 	       RTLS_DW_TS_MASK;
 }
 
+/**
+ * Quanto ainda esperar pelos RESPs (µs). A janela é contada do POLL e fecha
+ * @p tail_us depois do instante do último slot, T_reply + (n - 1) * T_slot.
+ *
+ * @param since_poll_us tempo já decorrido desde o POLL
+ * @return µs até a janela fechar; 0 se já fechou
+ */
+static inline uint32_t rtls_twr_resp_wait_us(uint32_t reply_us, uint32_t slot_us, uint8_t n,
+					     uint32_t tail_us, uint32_t since_poll_us)
+{
+	const uint32_t last_slot = (n > 0U) ? (uint32_t)(n - 1U) : 0U;
+	const uint32_t end_us = reply_us + last_slot * slot_us + tail_us;
+
+	return (since_poll_us < end_us) ? end_us - since_poll_us : 0U;
+}
+
 /** Monta os intervalos a partir dos timestamps da tag e dos valores do REPORT. */
 static inline void rtls_twr_tag_intervals(struct rtls_twr_intervals *iv, uint64_t poll_tx,
 					  uint64_t resp_rx, uint64_t final_tx, uint32_t reply_b,

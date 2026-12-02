@@ -23,6 +23,14 @@
  */
 #define TWR_RX_GUARD_US 300
 
+/*
+ * A janela de RESPs fecha este tempo depois do instante do último slot. Cobre
+ * o fim do RESP depois do RMARKER (PHR + dados, ~45 µs) e a latência da IRQ.
+ * O resto do slot fica para programar o FINAL, cujo preâmbulo (~138 µs)
+ * começa antes do instante marcado.
+ */
+#define TWR_RESP_TAIL_US 150
+
 /** Monta o quadro (cabeçalho MAC + mensagem) e transmite. */
 int twr_send(uint16_t pan_id, uint16_t src, uint16_t dst, const void *msg, size_t msg_len,
 	     const struct dw1000_tx_opts *opts, uint64_t *tx_ts);
