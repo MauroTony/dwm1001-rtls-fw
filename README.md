@@ -88,3 +88,16 @@ scripts/                    setup, ativação do ambiente, lista de placas
 docs/                       planejamento e documentação técnica
 west.yml                    Zephyr v4.4.0 + módulos mínimos
 ```
+
+## Licença
+
+Código-fonte público sob a [PolyForm Noncommercial License 1.0.0](LICENSE):
+uso livre para estudo, pesquisa, ensino e outros fins não comerciais,
+inclusive com modificações; **uso comercial proibido** sem autorização do
+autor. As dependências baixadas pelo `west` (Zephyr e módulos) mantêm as
+licenças próprias, em geral Apache-2.0.
+
+Projeto do Trabalho de Conclusão de Curso de Mauro Tony de Lima Anjos
+(Engenharia de Computação, UMJ). O host de referência está em
+[dwm1001-rtls-host](https://github.com/MauroTony/dwm1001-rtls-host), sob a
+mesma licença.
