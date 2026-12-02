@@ -710,7 +710,7 @@ atrasos calibrados por placa (serial do J-Link → valores).
 
 ### Implementação
 
-- [x] slots de RESP/REPORT; janela de RESP contada do POLL, fechando 150 µs depois do último slot
+- [x] slots de RESP/REPORT; janela de RESP contada do POLL, fechando 150 µs depois do último slot ou no RESP dele
 - [x] estatísticas a cada 10 s na tag e nas âncoras
 - [x] GPIO de debug para medir a rodada no analisador lógico (`-DCONFIG_RTLS_DEBUG_GPIO=y`)
 
@@ -787,7 +787,7 @@ python tools/rtls_log.py stats captures/T3.5_canto.csv
 ### Critério de aceite
 
 - [ ] T3.2: ≥ 95 % de sucesso por âncora a 10,00 Hz
-- [ ] T3.3: rodada ≤ 12 ms e nenhum TX atrasado
+- [x] T3.3: rodada ≤ 12 ms e nenhum TX atrasado (reteste de 02/12/2026)
 - [x] T3.4: degradação controlada sem uma âncora (reteste de 02/12/2026)
 
 ### Defeito encontrado no T3.4 (02/12/2026)
@@ -806,6 +806,20 @@ todas as âncoras.
 | Impacto | qualquer RESP perdido (âncora fora de alcance, NLOS, colisão) derrubava a rodada inteira, em vez de só a distância daquela âncora; isso também penalizaria o T3.5 (canto) |
 | Correção | janela contada do POLL pelo relógio do DW1000 e fechando 150 µs depois do último slot (`rtls_twr_resp_wait_us()`, `TWR_RESP_TAIL_US`). A folga do FINAL passa de ~0,3 ms para ~0,85 ms; T3.0 cobre o cálculo |
 | Verificação | reteste do T3.4 aprovado (02/12/2026), só com a tag regravada: sem a A4, `TX atrasado 0`, A1–A3 com 99–100 % de distâncias e 100 posições a cada 10 s; na captura de 120 s, 99,7–99,8 % nas três e 68,1 % na A4, que ficou desligada ~1/3 do tempo |
+
+### Defeito encontrado no T3.3 (02/12/2026)
+
+**Em uma frase:** quando faltava o RESP de uma âncora do meio, a tag seguia
+esperando a janela depois de receber o RESP do último slot, e o FINAL perdia o
+prazo em ~3 % dessas rodadas.
+
+| Item | Detalhe |
+|------|---------|
+| Sintoma | `TX atrasado` de 3 em 10 min (T5.1) e de 10 e 7 em 1 h (T8.3), já com a janela do T3.4 corrigida; cada um derruba a rodada inteira (o `round` salta 2 no CSV) |
+| Evidência | os 20 atrasos caíram em resumos com o RESP de A1–A3 faltando (596 rodadas, 3,4 %); nenhum com só a A4 faltando (~406 rodadas, inclusive as 382 do T3.4) nem com as quatro presentes (~42 000) |
+| Causa | depois de ler o RESP do último slot (~4,0 ms após o POLL), `collect_responses()` ainda contava um RESP a receber: religava o RX, esperava a janela (4,15 ms) e desligava o RX antes de programar o FINAL (RMARKER em 5,0 ms, preâmbulo ~138 µs antes). Essas transações SPI somadas às da leitura às vezes passavam do prazo |
+| Correção | o RESP do último slot fecha a janela, porque os slots anteriores já passaram (`collect_responses()` em `lib/twr/twr_initiator.c`) |
+| Verificação | reteste do T3.3 aprovado (02/12/2026), só com a tag regravada: 1 h, 36 003 rodadas, `TX atrasado 0` e nenhuma rodada perdida no CSV. A bateria da A2 descarregou aos 40 min, o que deu 12 499 rodadas com uma âncora do meio faltando; no ritmo antigo, seriam ~420 FINAIS atrasados |
 
 ### Registrar
 

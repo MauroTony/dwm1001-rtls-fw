@@ -123,6 +123,11 @@ Com `T_reply = 1,0 ms`, `T_slot = 1,0 ms` e N = 4 âncoras:
   (~150 µs depois do POLL), sobram ~0,3 ms para o preâmbulo e a
   programação, e o FINAL sai atrasado em toda rodada com âncora faltando
   ([defeito do T3.4](08-etapas-e-testes.md#defeito-encontrado-no-t34-02122026)).
+- O RESP do **último slot** também fecha a janela: os slots anteriores já
+  passaram. Sem isso, com uma âncora do meio faltando, a tag religava o RX e
+  esperava a janela depois de ler o último RESP, e o FINAL perdia o prazo em
+  ~3 % dessas rodadas
+  ([defeito do T3.3](08-etapas-e-testes.md#defeito-encontrado-no-t33-02122026)).
 - A janela de REPORTs vai até `T_reply + N·T_slot + CONFIG_RTLS_TWR_RX_MARGIN_US`.
 
 ## 5. Acesso ao meio

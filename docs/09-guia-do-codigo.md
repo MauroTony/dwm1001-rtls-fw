@@ -304,7 +304,7 @@ sequenceDiagram
     T->>A: twr_send(POLL) · W4R
     Note over A: twr_recv(POLL) → respond()
     A->>T: twr_send(RESP) atrasado em poll_rx + T_reply + i·T_slot
-    Note over T: collect_responses() até poll_tx + T_reply + (N−1)·T_slot + 150 µs
+    Note over T: collect_responses() até o RESP do último slot ou poll_tx + T_reply + (N−1)·T_slot + 150 µs
     T->>A: twr_send(FINAL) atrasado em poll_tx + T_reply + N·T_slot
     A->>T: twr_send(REPORT: Db, Rb, posição) em final_rx + T_reply + i·T_slot
     Note over T: collect_reports() → twr_math → correct_bias()
