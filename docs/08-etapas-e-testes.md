@@ -1064,6 +1064,17 @@ west flash -d build/gateway_sim --dev-id $GW
 | T6.6 | Latência tag → host | ≤ 50 ms |
 | T6.7 | Gateway sem host conectado | continua recebendo e logando, sem travar |
 
+> [!NOTE]
+> **Sem analisador lógico** (bancada de 02/12/2026):
+> - **T6.2:** reinicie o host ESP32 pelo EN (RTS do CH340) com as leituras em
+>   andamento, centenas de vezes. Quando o reinício cai entre as fases, o boot
+>   seguinte mostra `enlace pronto (... recuperacoes N)` com N > 0 e o INFO
+>   certo. Com o SPI do host em 100 kHz, a leitura passa de ~0,7 para ~4 ms;
+>   mesmo assim, só 1 boot em 250 achou o gateway fora de passo.
+> - **T6.5:** os contadores do leitor do host (`DRDY: N bordas`, `preso`)
+>   mostram uma borda por snapshot novo e nenhum DRDY preso. Isso cobre o
+>   critério, mas não mede os tempos de subida e descida.
+
 ### Critério de aceite
 
 - [ ] T6.4 sem erros de CRC e T6.6 ≤ 50 ms
