@@ -700,7 +700,7 @@ atrasos calibrados por placa (serial do J-Link → valores).
 
 ### Implementação
 
-- [x] slots de RESP/REPORT; janela de RESP fechando no meio do slot do FINAL
+- [x] slots de RESP/REPORT; janela de RESP contada do POLL, fechando 150 µs depois do último slot
 - [x] estatísticas a cada 10 s na tag e nas âncoras
 - [x] GPIO de debug para medir a rodada no analisador lógico (`-DCONFIG_RTLS_DEBUG_GPIO=y`)
 
@@ -710,6 +710,12 @@ atrasos calibrados por placa (serial do J-Link → valores).
 > `-DCONFIG_RTLS_DEBUG_GPIO=y` e ligue o analisador no **pino 3 do conector
 > RPi (P0.15)** e no GND: o pino fica alto do POLL ao POSITION, e a largura
 > do pulso é o tempo de rodada mais o EKF.
+
+### Testes automatizados
+
+| ID | Caso | Esperado |
+|----|------|----------|
+| T3.0 | janela de RESP (ztest, suíte `twr_math`): contada do POLL, wrap de 40 bits, janela já fechada, N = 1 e N = 0 | aprovado; com 4 âncoras sobram 850 µs até o FINAL |
 
 ### Preparação da bancada
 
@@ -772,7 +778,24 @@ python tools/rtls_log.py stats captures/T3.5_canto.csv
 
 - [ ] T3.2: ≥ 95 % de sucesso por âncora a 10,00 Hz
 - [ ] T3.3: rodada ≤ 12 ms e nenhum TX atrasado
-- [ ] T3.4: degradação controlada sem uma âncora
+- [x] T3.4: degradação controlada sem uma âncora (reteste de 02/12/2026)
+
+### Defeito encontrado no T3.4 (02/12/2026)
+
+**Em uma frase:** com qualquer âncora ausente, a tag fechava a janela de RESP
+tarde demais (meio slot antes do FINAL, contado da volta da thread e não do
+POLL), e o FINAL perdia o prazo em toda rodada, zerando as distâncias de
+todas as âncoras.
+
+| Item | Detalhe |
+|------|---------|
+| Sintoma | sem a A4, ~65 s sem nenhuma linha `R` ou `L` (`t_ms` 913 476 → 978 676 em `T3.4_semA4.csv`); o `round` continuou avançando |
+| Evidência | resumo da tag: `0% completas`, `TX atrasado 100`; A1–A3 com `RESP 100` e `distancias 0`; A4 com `RESP 0`; `LOC: 0 posicoes` |
+| Causa | `collect_responses()` esperava até `T_reply + 3·T_slot + T_slot/2` a partir da volta da thread (~150 µs depois do POLL). Até o RMARKER do FINAL sobravam ~0,3 ms, que precisavam cobrir o preâmbulo (~138 µs) e a programação por SPI (~0,2 ms). O DW1000 recusava o TX atrasado (`-ETIME`), a rodada acabava sem FINAL e as âncoras não mandavam o REPORT |
+| Por que não apareceu antes | com todas as âncoras respondendo, o laço sai no último RESP, ~0,9 ms antes do FINAL; a janela só chega ao fim quando falta um RESP |
+| Impacto | qualquer RESP perdido (âncora fora de alcance, NLOS, colisão) derrubava a rodada inteira, em vez de só a distância daquela âncora; isso também penalizaria o T3.5 (canto) |
+| Correção | janela contada do POLL pelo relógio do DW1000 e fechando 150 µs depois do último slot (`rtls_twr_resp_wait_us()`, `TWR_RESP_TAIL_US`). A folga do FINAL passa de ~0,3 ms para ~0,85 ms; T3.0 cobre o cálculo |
+| Verificação | reteste do T3.4 aprovado (02/12/2026), só com a tag regravada: sem a A4, `TX atrasado 0`, A1–A3 com 99–100 % de distâncias e 100 posições a cada 10 s; na captura de 120 s, 99,7–99,8 % nas três e 68,1 % na A4, que ficou desligada ~1/3 do tempo |
 
 ### Registrar
 

@@ -115,10 +115,15 @@ Com `T_reply = 1,0 ms`, `T_slot = 1,0 ms` e N = 4 âncoras:
   são sempre os **reais**, lidos do registrador `TX_STAMP` após o envio.
 - O RX da tag liga sozinho (*wait-for-response*) 300 µs antes do primeiro
   slot, a tempo de pegar o preâmbulo.
-- A janela de RESPs fecha no **meio do slot do FINAL**, em
-  `T_reply + (N−1)·T_slot + T_slot/2`. Se uma âncora faltar, ainda sobra
-  tempo para programar o FINAL. A janela de REPORTs vai até
-  `T_reply + N·T_slot + CONFIG_RTLS_TWR_RX_MARGIN_US`.
+- A janela de RESPs é contada do **POLL**, pelo relógio do DW1000, e fecha
+  150 µs depois do último slot: `T_reply + (N−1)·T_slot + 150 µs`. Se uma
+  âncora faltar, sobram ~850 µs até o FINAL. Isso paga o preâmbulo do FINAL
+  (~138 µs, que começa antes do instante marcado) e a programação por SPI.
+- Fechar no meio do slot do FINAL não basta: contando da volta da thread
+  (~150 µs depois do POLL), sobram ~0,3 ms para o preâmbulo e a
+  programação, e o FINAL sai atrasado em toda rodada com âncora faltando
+  ([defeito do T3.4](08-etapas-e-testes.md#defeito-encontrado-no-t34-02122026)).
+- A janela de REPORTs vai até `T_reply + N·T_slot + CONFIG_RTLS_TWR_RX_MARGIN_US`.
 
 ## 5. Acesso ao meio
 

@@ -281,6 +281,7 @@ flowchart LR
 | `rtls_twr_tof_to_m()` | ticks → metros ($c_{ar}$) | initiator |
 | `rtls_us_to_dw_ticks()`, `rtls_us_to_uus()` | conversões de tempo | initiator, responder, ping-pong |
 | `rtls_twr_slot_ts()` | instante de TX de um slot | responder (RESP/REPORT), initiator (FINAL), pong |
+| `rtls_twr_resp_wait_us()` | quanto ainda esperar pelos RESPs, com a janela contada do POLL | `collect_responses()` no initiator |
 | `rtls_twr_rsl_dbm()` | RSL por Friis, canal 5 | `rtls_twr_correct_range()` |
 | `rtls_twr_range_bias_m()` | interpolação da tabela do APS011 | idem |
 | `rtls_twr_correct_range()` | distância corrigida | `correct_bias()` no initiator |
@@ -303,7 +304,7 @@ sequenceDiagram
     T->>A: twr_send(POLL) · W4R
     Note over A: twr_recv(POLL) → respond()
     A->>T: twr_send(RESP) atrasado em poll_rx + T_reply + i·T_slot
-    Note over T: collect_responses() até o meio do slot do FINAL
+    Note over T: collect_responses() até poll_tx + T_reply + (N−1)·T_slot + 150 µs
     T->>A: twr_send(FINAL) atrasado em poll_tx + T_reply + N·T_slot
     A->>T: twr_send(REPORT: Db, Rb, posição) em final_rx + T_reply + i·T_slot
     Note over T: collect_reports() → twr_math → correct_bias()
@@ -551,7 +552,7 @@ Valida o driver isoladamente (M1).
 
 | Suíte | Testes | Cobre |
 |-------|--------|-------|
-| `twr_math` | 11 | wrap de 40 bits, DS-TWR ideal e com ±20 ppm, intervalos, conversões de tempo, slots, RSL por Friis, tabela de viés, distância corrigida |
+| `twr_math` | 12 | wrap de 40 bits, DS-TWR ideal e com ±20 ppm, intervalos, conversões de tempo, slots, janela de RESP (T3.0), RSL por Friis, tabela de viés, distância corrigida |
 | `frames` | 5 | montagem/parse, rejeição de PAN e tamanho, quadro grande demais, tamanhos, lacunas de `round` |
 | `tdma` | 4 | slot pelo ID, período, início dos slots, BEACONs perdidos e ressincronismo, BEACON inválido (T7.0) |
 | `loc_mat` | 3 | produto, Cholesky e inversa, rejeição de matriz singular (T4.14) |
@@ -770,7 +771,7 @@ a mudança. Confira sempre o `.config`.
 |-----------|----------------|-----------|--------------------|-----------------|
 | `RTLS_TAG_UPDATE_RATE_HZ` | 10 (1–50) | período do ciclo = 1000 / taxa ms | mais Hz = mais uso de canal; o ciclo precisa caber a rodada (~9,2 ms) + o CSV (~15 ms) | — |
 | `RTLS_TWR_REPLY_DELAY_US` | 1000 (300–5000) | atraso POLL→1º RESP e FINAL→1º REPORT | menor encurta a rodada (capacidade), mas arrisca TX tarde (`TX atrasado` > 0, rodada perdida) | **sim** |
-| `RTLS_TWR_SLOT_US` | 1000 (500–5000) | espaço entre as respostas das âncoras | menor encurta a rodada; meio slot precisa cobrir tempo no ar + programar o FINAL | **sim** |
+| `RTLS_TWR_SLOT_US` | 1000 (500–5000) | espaço entre as respostas das âncoras | menor encurta a rodada; com âncora faltando, `T_slot` − 150 µs precisa cobrir o preâmbulo do FINAL (~138 µs) + a programação por SPI | **sim** |
 | `RTLS_TWR_RX_MARGIN_US` | 500 (0–5000) | folga das janelas de REPORT (tag) e FINAL (âncora) | maior tolera jitter, mas alonga a rodada quando falta resposta | recomendado |
 
 > Meta atual: 8 tags a 10 Hz com 1 ms (decisão de 25/10/2026). Ver
@@ -879,6 +880,7 @@ Lidos por `rtls_loc_default_cfg()` na tag. Só a tag usa.
 | Constante | Valor | Onde | Por quê |
 |-----------|-------|------|---------|
 | `TWR_RX_GUARD_US` | 300 µs | `lib/twr/twr_internal.h` | o RX liga antes do slot para pegar o preâmbulo |
+| `TWR_RESP_TAIL_US` | 150 µs | `lib/twr/twr_internal.h` | a janela de RESPs fecha isso depois do último slot (fim do quadro + IRQ); maior come a folga do FINAL, menor arrisca perder o último RESP |
 | `RANGE_MIN_M` / `RANGE_MAX_M` | −1 m / 300 m | `twr_initiator.c` | descarta distâncias corrompidas |
 | `DW_TX_TIMEOUT` / `DW_DELAYED_TX_TIMEOUT` | 5 ms / 50 ms | `dw1000.c` | prazo para o fim do TX; TX atrasado deve ser < 50 ms à frente |
 | `RTLS_MAX_ANCHORS_PER_ROUND` | 4 | `frames.h` | tamanho do POLL e dos arrays |
