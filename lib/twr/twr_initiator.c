@@ -72,6 +72,11 @@ int rtls_twr_initiator_init(const struct rtls_twr_initiator_cfg *cfg)
  * janela é contada do POLL pelo relógio do DW1000, e não de quando a thread
  * voltou do envio, e fecha TWR_RESP_TAIL_US depois do último slot. Assim, se
  * uma âncora faltar, ainda sobra quase um slot para programar o FINAL.
+ *
+ * O RESP do último slot também fecha a janela: os slots anteriores já
+ * passaram e nada mais pode chegar. Sem isso, quando faltava uma âncora do
+ * meio, a tag religava o receptor e esperava o fim da janela depois de ler o
+ * último RESP, e o FINAL perdia o prazo em ~3 % dessas rodadas (T3.3).
  */
 static int collect_responses(struct resp_slot resp[], uint8_t n, uint64_t poll_tx)
 {
@@ -104,6 +109,10 @@ static int collect_responses(struct resp_slot resp[], uint8_t n, uint64_t poll_t
 		resp[idx].fp_power_cdbm = info.fp_power_cdbm;
 		initiator_stats.anchors[idx].resp_ok++;
 		received++;
+
+		if (idx == n - 1) {
+			break;
+		}
 	}
 
 	return received;
