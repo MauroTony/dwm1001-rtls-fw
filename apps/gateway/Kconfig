@@ -20,8 +20,33 @@ config RTLS_GATEWAY_TAG_TIMEOUT_MS
 	default 2000
 
 config RTLS_GATEWAY_PUBLISH_MS
-	int "Período de publicação do snapshot para o host (ms)"
+	int "Período máximo entre publicações do snapshot para o host (ms)"
 	default 100
+	range 10 10000
+	help
+	  Sem posição nova, o snapshot sai com esta cadência, o que mantém o
+	  age_ms e a expiração das tags em dia no host. Com
+	  RTLS_GATEWAY_PUBLISH_ON_POSITION, cada posição nova antecipa a
+	  publicação.
+
+config RTLS_GATEWAY_PUBLISH_ON_POSITION
+	bool "Publica o snapshot a cada posição recebida"
+	default y
+	help
+	  Publica assim que um POSITION atualiza a tabela, respeitando
+	  RTLS_GATEWAY_PUBLISH_MIN_MS. Sem isso, a posição esperava em média
+	  meio período (~50 ms; 62 ms medidos no T6.6) até o próximo snapshot.
+
+config RTLS_GATEWAY_PUBLISH_MIN_MS
+	int "Intervalo mínimo entre publicações do snapshot (ms)"
+	default 10
+	range 0 1000
+	depends on RTLS_GATEWAY_PUBLISH_ON_POSITION
+	help
+	  Limita a carga no host: com 8 tags em TDMA, chega um POSITION a cada
+	  12 ms, e cada um sai sozinho. Abaixo disso, posições que chegam juntas
+	  saem no mesmo snapshot. Uma tabela de 3 páginas leva ~6 ms para o host
+	  ler a 1 MHz (T6.3).
 
 config RTLS_GATEWAY_CSV_OUTPUT
 	bool "Imprime cada POSITION recebido em CSV na UART"

@@ -105,8 +105,11 @@ Com 9 registros, o *value* tem 240 B e a resposta inteira tem
 
 ## 4. Sinal DRDY
 
-- O gateway gera um *snapshot* da tabela no máximo a cada 100 ms, e só se
-  algo mudou.
+- O gateway publica um *snapshot* da tabela assim que um POSITION a muda,
+  com intervalo mínimo de 10 ms (`RTLS_GATEWAY_PUBLISH_MIN_MS`), e a cada
+  100 ms quando nenhuma posição chega (`RTLS_GATEWAY_PUBLISH_MS`). A
+  sequência só avança se algo além do `age_ms` mudou. Até o gateway 0.6.0,
+  a publicação era só periódica, e a posição esperava em média ~62 ms (T6.6).
 - O DRDY **sobe** quando há um snapshot novo e **desce** quando o host lê a
   última página dele.
 - O host pode trabalhar por interrupção (borda de subida) ou por polling
@@ -156,10 +159,10 @@ stateDiagram-v2
 | `NUM` | sempre 1: toda resposta cabe numa transação (≤ 245 B) |
 | MISO no IDLE | o SPIS está armado só para receber e devolve o ORC `0xFF`; entre transações (sem buffers), o `def-char` `0x00` |
 | Recuperação | 3 × 1 B `0xFF`: META e DATA consomem uma transação cada, e no IDLE o NOP não tem resposta |
-| Snapshot | `rtls_host_if_publish()` copia a tabela sob mutex a cada 100 ms; a sequência só avança se algo além do `age_ms` mudou |
+| Snapshot | `rtls_host_if_publish()` copia a tabela sob mutex a cada posição nova (intervalo mínimo de 10 ms) e a cada 100 ms sem posição nova (`rtls_host_if_next_publish_us()`); a sequência só avança se algo além do `age_ms` mudou |
 | DRDY | sobe com sequência nova; desce quando o host lê **inteira** a última página dessa sequência |
 | Prioridade | thread cooperativa (−1), acima da `main`: rearma o SPIS logo depois de cada transação, sem esperar a `main` terminar o que estiver fazendo (tabela, CSV, BEACON) |
-| Versão do firmware | arquivo [`apps/gateway/VERSION`](../apps/gateway/VERSION) (hoje 0.6.0), lido de `<zephyr/app_version.h>` |
+| Versão do firmware | arquivo [`apps/gateway/VERSION`](../apps/gateway/VERSION) (hoje 0.6.1), lido de `<zephyr/app_version.h>` |
 | Teste sem bancada | `CONFIG_RTLS_GATEWAY_SIM_TAGS=N` acrescenta N tags sintéticas (`0x1F00 + i`) ao snapshot, para testar a paginação (T6.3) |
 
 > [!NOTE]

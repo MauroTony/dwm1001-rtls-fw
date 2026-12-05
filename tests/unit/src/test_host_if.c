@@ -204,4 +204,25 @@ ZTEST(host_if, test_errors_and_nop)
 	zassert_equal(rsp[2], RTLS_HOST_IF_ST_INVALID);
 }
 
+/*
+ * T6.0b: agenda do snapshot no gateway. Período de 100 ms, intervalo mínimo
+ * de 10 ms; o relógio é qualquer contagem em µs.
+ */
+ZTEST(host_if, test_publish_schedule)
+{
+	const int64_t last = 5000000;
+
+	/* Sem posição nova: só no período. */
+	zassert_equal(rtls_host_if_next_publish_us(last, false, 10000, 100000), last + 100000);
+
+	/* Com posição nova: assim que passar o intervalo mínimo. */
+	zassert_equal(rtls_host_if_next_publish_us(last, true, 10000, 100000), last + 10000);
+
+	/* Intervalo mínimo zero: publica na hora. */
+	zassert_equal(rtls_host_if_next_publish_us(last, true, 0, 100000), last);
+
+	/* Mínimo maior que o período não atrasa a publicação periódica. */
+	zassert_equal(rtls_host_if_next_publish_us(last, true, 200000, 100000), last + 100000);
+}
+
 ZTEST_SUITE(host_if, NULL, NULL, NULL, NULL, NULL);

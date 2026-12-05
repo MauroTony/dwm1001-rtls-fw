@@ -2,7 +2,8 @@
  * Firmware do GATEWAY.
  *
  * Recebe os quadros POSITION das tags, mantém a tabela de tags e publica
- * snapshots periódicos para o host via SPI escravo.
+ * snapshots para o host via SPI escravo: a cada posição nova, com um intervalo
+ * mínimo, e periodicamente quando nada chega.
  * Fluxo: docs/02-arquitetura.md, seção 4.3.
  */
 
@@ -36,6 +37,14 @@ BUILD_ASSERT(SNAPSHOT_RECORDS <= CONFIG_RTLS_HOST_IF_MAX_RECORDS,
 /* Primeiro ID das tags simuladas (CONFIG_RTLS_GATEWAY_SIM_TAGS). */
 #define SIM_TAG_BASE 0x1F00
 
+/* Agenda do snapshot (T6.6): período máximo e intervalo mínimo, em µs. */
+#define PUBLISH_PERIOD_US ((uint32_t)CONFIG_RTLS_GATEWAY_PUBLISH_MS * 1000U)
+#if defined(CONFIG_RTLS_GATEWAY_PUBLISH_ON_POSITION)
+#define PUBLISH_MIN_US ((uint32_t)CONFIG_RTLS_GATEWAY_PUBLISH_MIN_MS * 1000U)
+#else
+#define PUBLISH_MIN_US 0U
+#endif
+
 /* Superquadro TDMA: 4 ms de BEACON + slots de tag (docs/03, seção 5.2). */
 #define SUPERFRAME_US                                                                              \
 	(RTLS_TDMA_BEACON_SEG_US + CONFIG_RTLS_GATEWAY_TDMA_SLOTS * CONFIG_RTLS_GATEWAY_TDMA_SLOT_US)
@@ -44,6 +53,9 @@ static uint8_t mac_seq;
 
 /* PAN do registro de parâmetros (M8); o ID do gateway é fixo (RTLS_ADDR_GATEWAY). */
 static uint16_t pan_id;
+
+/* Algum POSITION mudou a tabela desde o último snapshot publicado. */
+static bool position_pending;
 
 /* BEACONs desde o último resumo (T7.1: período estável). */
 static struct {
@@ -122,6 +134,7 @@ static void handle_frame(const uint8_t *frame, size_t len, const struct dw1000_r
 
 	print_position(hdr.src, &msg, info, now_ms);
 	rtls_status_led_activity();
+	position_pending = true;
 }
 
 /* Resumo por tag: POSITION recebidos e rodadas sem POSITION (lacunas de round). */
@@ -187,6 +200,15 @@ static void publish_snapshot(void)
 		n += add_sim_tags(&records[n]);
 	}
 	(void)rtls_host_if_publish(records, n);
+	position_pending = false;
+}
+
+/* Próxima publicação: já, se há posição nova e passou o intervalo mínimo. */
+static int64_t next_publish_us(int64_t last_publish_us)
+{
+	return rtls_host_if_next_publish_us(
+		last_publish_us, IS_ENABLED(CONFIG_RTLS_GATEWAY_PUBLISH_ON_POSITION) && position_pending,
+		PUBLISH_MIN_US, PUBLISH_PERIOD_US);
 }
 
 static void apply_antenna_delay(void)
@@ -238,7 +260,7 @@ int main(void)
 	};
 	uint8_t frame[RTLS_FRAME_MAX_LEN];
 	struct dw1000_rx_info info;
-	int64_t next_publish_us, next_stats_us, next_beacon_us;
+	int64_t last_publish_us, next_stats_us, next_beacon_us;
 	uint16_t superframe = 0;
 	int err;
 
@@ -288,13 +310,13 @@ int main(void)
 
 	/* Agenda em µs: o BEACON precisa de uma grade estável de 100 ms. */
 	next_beacon_us = now_us();
-	next_publish_us = now_us() + CONFIG_RTLS_GATEWAY_PUBLISH_MS * 1000LL;
+	last_publish_us = now_us();
 	next_stats_us = now_us() + CONFIG_RTLS_GATEWAY_STATS_PERIOD_S * 1000000LL;
 	while (true) {
-		int64_t wake_us = next_publish_us;
+		int64_t wake_us = next_publish_us(last_publish_us);
 		int len;
 
-		/* O laço volta pelo menos a cada snapshot (100 ms). */
+		/* O laço volta pelo menos a cada RTLS_GATEWAY_PUBLISH_MS (100 ms). */
 		rtls_watchdog_feed();
 		apply_config_changes();
 
@@ -323,9 +345,10 @@ int main(void)
 			}
 		}
 
-		if (now_us() >= next_publish_us) {
+		/* Depois do BEACON, que tem prazo: a posição recebida sai agora. */
+		if (now_us() >= next_publish_us(last_publish_us)) {
 			publish_snapshot();
-			next_publish_us += CONFIG_RTLS_GATEWAY_PUBLISH_MS * 1000LL;
+			last_publish_us = now_us();
 		}
 
 		if (CONFIG_RTLS_GATEWAY_STATS_PERIOD_S > 0 && now_us() >= next_stats_us) {

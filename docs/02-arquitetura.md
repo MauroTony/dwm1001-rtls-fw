@@ -184,7 +184,8 @@ de µs, bem abaixo do `T_reply` de 1 ms.
 | `CONFIG_RTLS_TAG_UPDATE_RATE_HZ` | tag | 10 | taxa do ciclo |
 | `CONFIG_RTLS_TAG_ANCHOR_BASE_ID` / `_NUM_ANCHORS` | tag | `0xA001` / 4 | âncoras consultadas |
 | `CONFIG_RTLS_ANCHOR_POS_{X,Y,Z}_MM` | anchor | 0 | posição fixa da âncora |
-| `CONFIG_RTLS_GATEWAY_MAX_TAGS` / `_TAG_TIMEOUT_MS` / `_PUBLISH_MS` | gateway | 16 / 2000 / 100 | tamanho e expiração da tabela; período do snapshot para o host |
+| `CONFIG_RTLS_GATEWAY_MAX_TAGS` / `_TAG_TIMEOUT_MS` / `_PUBLISH_MS` | gateway | 16 / 2000 / 100 | tamanho e expiração da tabela; período máximo do snapshot para o host |
+| `CONFIG_RTLS_GATEWAY_PUBLISH_ON_POSITION` / `_PUBLISH_MIN_MS` | gateway | y / 10 | snapshot a cada posição nova, com intervalo mínimo |
 | `CONFIG_RTLS_PAN_ID` | lib/proto | `0xDECA` | PAN da rede |
 | `CONFIG_RTLS_TWR_REPLY_DELAY_US` / `_SLOT_US` | lib/twr | 1000 / 1000 | temporização do DS-TWR |
 | `CONFIG_RTLS_LOC_MODE_2D` / `_3D` | lib/loc | 2D | dimensão do estado |

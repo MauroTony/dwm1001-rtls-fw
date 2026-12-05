@@ -106,6 +106,22 @@ uint8_t rtls_host_if_n_pages(size_t count);
 size_t rtls_host_if_handle(const uint8_t *req, size_t req_len, const struct rtls_host_if_view *view,
 			   uint8_t *rsp, struct rtls_host_if_event *ev);
 
+/**
+ * Instante da próxima publicação do snapshot, no relógio do chamador (µs).
+ * Sem posição nova pendente, publica a cada @p period_us. Com posição nova,
+ * publica assim que passar @p min_us da última publicação, para a posição não
+ * esperar o período inteiro (T6.6). Um valor que já passou significa publicar
+ * agora.
+ */
+static inline int64_t rtls_host_if_next_publish_us(int64_t last_us, bool pending, uint32_t min_us,
+						   uint32_t period_us)
+{
+	const int64_t periodic = last_us + (int64_t)period_us;
+	const int64_t soonest = last_us + (int64_t)min_us;
+
+	return (pending && soonest < periodic) ? soonest : periodic;
+}
+
 /* ----------------------------------------------------------- transporte */
 
 /** Prepara SPIS e DRDY e inicia a thread host_if. */
