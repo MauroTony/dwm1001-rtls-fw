@@ -24,7 +24,7 @@ a placa **Qorvo/Decawave DWM1001-DEV** (nRF52832 + DW1000), sobre o
 | M3: DS-TWR 1×4 a 10 Hz | implementado; validar em bancada |
 | M4: localização (multilateração + EKF) | implementado; testes em simulação aprovados na placa; validar em bancada (grade de pontos, tempo ≤ 1 ms) |
 | M5: posição tag → gateway | implementado: CSV no gateway, lacunas por tag e `rtls_log.py gw`; validar a entrega em bancada (≥ 99 %) |
-| M6: SPI → host | implementado: codec com CRC testado, thread SPIS + DRDY, tags simuladas para teste; validar com um host real |
+| M6: SPI → host | implementado e validado com o host ESP32 (CRC, paginação, recuperação, DRDY); snapshot a cada posição nova desde o gateway 0.6.1; falta refazer a latência até o host (T6.6) |
 | M7: TDMA | implementado: BEACON do gateway e slots por ID na tag (opções `RTLS_GATEWAY_BEACON` e `RTLS_TAG_TDMA`); validar com 2 a 4 tags |
 | M8: robustez | implementado: parâmetros na NVS pelo shell (`rtls set`), watchdog, indicador de NLOS e ponderação opcional no EKF; falta a campanha experimental |
 | Infraestrutura | CI no GitHub Actions (builds + `native_sim`), GPIO de debug para o analisador lógico, reprocessamento offline das capturas (`rtls_log.py replay`) |

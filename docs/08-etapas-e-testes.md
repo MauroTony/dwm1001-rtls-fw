@@ -711,6 +711,7 @@ atrasos calibrados por placa (serial do J-Link → valores).
 ### Implementação
 
 - [x] slots de RESP/REPORT; janela de RESP contada do POLL, fechando 150 µs depois do último slot ou no RESP dele
+- [x] janela de REPORT contada do FINAL, fechando 200 µs depois do slot da última âncora que respondeu ou no REPORT dela (`TWR_REPORT_TAIL_US`)
 - [x] estatísticas a cada 10 s na tag e nas âncoras
 - [x] GPIO de debug para medir a rodada no analisador lógico (`-DCONFIG_RTLS_DEBUG_GPIO=y`)
 
@@ -726,6 +727,7 @@ atrasos calibrados por placa (serial do J-Link → valores).
 | ID | Caso | Esperado |
 |----|------|----------|
 | T3.0 | janela de RESP (ztest, suíte `twr_math`): contada do POLL, wrap de 40 bits, janela já fechada, N = 1 e N = 0 | aprovado; com 4 âncoras sobram 850 µs até o FINAL |
+| T3.0b | janela de REPORT (ztest, suíte `twr_math`): contada do FINAL, até o slot da última âncora que respondeu | com REPORT faltando, a espera cai ~1,4 ms em relação à regra antiga |
 
 ### Preparação da bancada
 
@@ -1015,13 +1017,15 @@ west flash -d build/tag_t2 --dev-id $T2
 - [x] thread `host_if` com a máquina de estados IDLE → META → DATA ([05 §6](05-interface-spi-gateway.md#6-implementação-no-gateway-m6))
 - [x] snapshot sob mutex, paginação de 9 registros, CRC-16/CCITT-FALSE, DRDY
 - [x] modo de teste com tags simuladas (`CONFIG_RTLS_GATEWAY_SIM_TAGS`) e versão do firmware em `apps/gateway/VERSION`
-- [ ] host de referência: ESP32-S3 (`dwm1001-gateway-esp`) ou script Python com `spidev` *(a implementar)*
+- [x] host de referência: ESP32 com o firmware `dwm1001-rtls-host` (MQTT)
+- [x] snapshot a cada posição nova, com intervalo mínimo de 10 ms, e a cada 100 ms sem posição nova (`RTLS_GATEWAY_PUBLISH_ON_POSITION`, gateway 0.6.1), para a latência do T6.6
 
 ### Testes automatizados
 
 | ID | Caso | Esperado |
 |----|------|----------|
 | T6.0 | codec das páginas e CRC (ztest, suíte `host_if`) | vetores conhecidos batem |
+| T6.0b | agenda do snapshot (ztest, suíte `host_if`): período, intervalo mínimo, mínimo 0 e mínimo maior que o período | publica na hora prevista |
 
 Resultado na placa (T0.3b, 01/11/2026): os 7 casos do T6.0 aprovados.
 
@@ -1075,6 +1079,13 @@ west flash -d build/gateway_sim --dev-id $GW
 > - **T6.5:** os contadores do leitor do host (`DRDY: N bordas`, `preso`)
 >   mostram uma borda por snapshot novo e nenhum DRDY preso. Isso cobre o
 >   critério, mas não mede os tempos de subida e descida.
+
+> [!IMPORTANT]
+> **T6.6 (02/12/2026): reprovado com o gateway 0.6.0**, ~73 ms em média
+> contra 50 ms: o snapshot saía a cada 100 ms, e a posição esperava ~62 ms
+> por ele. O gateway 0.6.1 publica a cada posição nova (intervalo mínimo de
+> 10 ms); falta refazer o T6.6 com ele. O `age_ms` das mensagens MQTT deve
+> cair para poucos milissegundos.
 
 ### Critério de aceite
 

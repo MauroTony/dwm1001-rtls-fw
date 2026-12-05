@@ -138,7 +138,7 @@ flowchart TB
 | [`lib/config`](../lib/config) | registro de parâmetros, NVS (`settings`) e comandos `rtls` do shell | ✅ / 🧪 |
 | [`include/rtls`](../include/rtls) | headers públicos de todas as bibliotecas | — |
 | [`samples/uwb_pingpong`](../samples/uwb_pingpong) | bancada do driver (M1) | 🧪 |
-| [`tests/unit`](../tests/unit) | 45 testes ztest | ✅ |
+| [`tests/unit`](../tests/unit) | 47 testes ztest | ✅ |
 | [`tools/rtls_log.py`](../tools/rtls_log.py) | captura CSV, estatística de distâncias e posições, calibração de antena; descarta as linhas iniciais que sobram da captura anterior (`STALE_GAP_MS` = 1 s, `STALE_WINDOW` = 32 linhas) | ✅ |
 | [`scripts/`](../scripts) | setup Windows/Linux, ativação, lista de placas | ✅ |
 
@@ -307,7 +307,7 @@ sequenceDiagram
     Note over T: collect_responses() até o RESP do último slot ou poll_tx + T_reply + (N−1)·T_slot + 150 µs
     T->>A: twr_send(FINAL) atrasado em poll_tx + T_reply + N·T_slot
     A->>T: twr_send(REPORT: Db, Rb, posição) em final_rx + T_reply + i·T_slot
-    Note over T: collect_reports() → twr_math → correct_bias()
+    Note over T: collect_reports() até o REPORT da última âncora que respondeu ou final_tx + T_reply + i_max·T_slot + 200 µs → twr_math → correct_bias()
     Note over T,A: dw1000_idle() nos dois lados
 ```
 
@@ -372,7 +372,7 @@ Protocolo: [05-interface-spi-gateway.md](05-interface-spi-gateway.md).
 
 ```mermaid
 flowchart LR
-    main["main do gateway<br/>publish_snapshot() a cada 100 ms"]:::bench -- "rtls_host_if_publish()<br/>(mutex)" --> snap[("snapshot<br/>sequência · DRDY")]:::bench
+    main["main do gateway<br/>publish_snapshot() a cada posição nova (≥ 10 ms) ou 100 ms"]:::bench -- "rtls_host_if_publish()<br/>(mutex)" --> snap[("snapshot<br/>sequência · DRDY")]:::bench
     subgraph T["thread host_if (cooperativa −1)"]
         idle["IDLE<br/>recebe o request"] --> meta["META<br/>envia [SIZE][1]"] --> data["DATA<br/>envia a resposta"] --> idle
     end
@@ -386,6 +386,7 @@ flowchart LR
 
 | Função | Camada | O que faz | Uso |
 |--------|--------|-----------|-----|
+| `rtls_host_if_next_publish_us()` | codec ✅ | instante da próxima publicação: período sem posição nova, intervalo mínimo com posição nova (T6.0b) | `main()` do gateway |
 | `rtls_host_if_handle()` | codec ✅ | lê o TLV do request (ignora o preenchimento) e monta a resposta; devolve 0 para NOP; informa DRDY on/off e se é a última página | `host_if.c`, testes |
 | `rtls_host_if_crc()` | codec ✅ | CRC-16/CCITT-FALSE: `crc16_itu_t(0xFFFF, ...)` | idem |
 | `rtls_host_if_n_pages()` | codec ✅ | páginas de um snapshot (mínimo 1) | idem |
@@ -517,7 +518,7 @@ flowchart LR
     rx --> b{"BEACON?<br/>(grade de 100 ms)"}
     b -- sim --> bcn["send_beacon()<br/>superquadro, n_slots, slot_us"]:::bench
     h -- POSITION --> up["tag_table_update()<br/>+ rtls_round_tracker_update()"]:::bench --> csv["print_position()<br/>CSV P,..."]:::bench
-    rx --> t{"100 ms?"}
+    rx --> t{"posição nova (≥ 10 ms)<br/>ou 100 ms?"}
     t -- sim --> snap["tag_table_snapshot()<br/>(expira tags > 2 s)<br/>+ tags simuladas"]:::bench --> pub["rtls_host_if_publish()"]:::bench
     rx --> s10{"10 s?"}
     s10 -- sim --> ls["log_stats()<br/>GW: recebidas · lacunas · RX"]:::bench
@@ -552,11 +553,11 @@ Valida o driver isoladamente (M1).
 
 | Suíte | Testes | Cobre |
 |-------|--------|-------|
-| `twr_math` | 12 | wrap de 40 bits, DS-TWR ideal e com ±20 ppm, intervalos, conversões de tempo, slots, janela de RESP (T3.0), RSL por Friis, tabela de viés, distância corrigida |
+| `twr_math` | 13 | wrap de 40 bits, DS-TWR ideal e com ±20 ppm, intervalos, conversões de tempo, slots, janela de RESP (T3.0), janela de REPORT (T3.0b), RSL por Friis, tabela de viés, distância corrigida |
 | `frames` | 5 | montagem/parse, rejeição de PAN e tamanho, quadro grande demais, tamanhos, lacunas de `round` |
 | `tdma` | 4 | slot pelo ID, período, início dos slots, BEACONs perdidos e ressincronismo, BEACON inválido (T7.0) |
 | `loc_mat` | 3 | produto, Cholesky e inversa, rejeição de matriz singular (T4.14) |
-| `host_if` | 7 | CRC com o vetor "123456789", contagem de páginas, INFO, 20 tags em 3 páginas, tabela vazia, DRDY on/off, NOP e erros (T6.0) |
+| `host_if` | 8 | CRC com o vetor "123456789", contagem de páginas, INFO, 20 tags em 3 páginas, tabela vazia, DRDY on/off, NOP e erros (T6.0), agenda do snapshot (T6.0b) |
 | `loc` | 12 | multilateração exata 2D/3D e degenerada; EKF parado, em reta, com *outliers*, com 2 distâncias, NEES, reinício por tempo e por salto (T4.1–T4.7, T4.12–T4.13); fator de NLOS e viés de NLOS com e sem ponderação (T8.6) |
 | `config` | 3 | busca por nome e chave, faixas, consistência da tabela (T8.0) |
 
@@ -772,7 +773,7 @@ a mudança. Confira sempre o `.config`.
 | `RTLS_TAG_UPDATE_RATE_HZ` | 10 (1–50) | período do ciclo = 1000 / taxa ms | mais Hz = mais uso de canal; o ciclo precisa caber a rodada (~9,2 ms) + o CSV (~15 ms) | — |
 | `RTLS_TWR_REPLY_DELAY_US` | 1000 (300–5000) | atraso POLL→1º RESP e FINAL→1º REPORT | menor encurta a rodada (capacidade), mas arrisca TX tarde (`TX atrasado` > 0, rodada perdida) | **sim** |
 | `RTLS_TWR_SLOT_US` | 1000 (500–5000) | espaço entre as respostas das âncoras | menor encurta a rodada; com âncora faltando, `T_slot` − 150 µs precisa cobrir o preâmbulo do FINAL (~138 µs) + a programação por SPI | **sim** |
-| `RTLS_TWR_RX_MARGIN_US` | 500 (0–5000) | folga das janelas de REPORT (tag) e FINAL (âncora) | maior tolera jitter, mas alonga a rodada quando falta resposta | recomendado |
+| `RTLS_TWR_RX_MARGIN_US` | 500 (0–5000) | folga da janela de FINAL (âncora); a de REPORT da tag usa `TWR_REPORT_TAIL_US` | maior tolera jitter, mas alonga a rodada quando falta resposta | recomendado |
 
 > Meta atual: 8 tags a 10 Hz com 1 ms (decisão de 25/10/2026). Ver
 > [03 §5.3](03-protocolo-uwb.md#53-de-onde-vem-o-limite-de-8-tags-e-como-subir).
@@ -826,7 +827,9 @@ Lidos por `rtls_loc_default_cfg()` na tag. Só a tag usa.
 |-----------|----------------|-----------|--------------------|
 | `RTLS_GATEWAY_MAX_TAGS` | 16 (1–64) | capacidade da tabela | ~115 B de RAM por tag (entrada da tabela + cópias do snapshot e do resumo); tags além disso são ignoradas |
 | `RTLS_GATEWAY_TAG_TIMEOUT_MS` | 2000 | expiração de tag sem atualização | menor tira mais cedo uma tag que saiu; pequeno demais remove tags com perdas pontuais |
-| `RTLS_GATEWAY_PUBLISH_MS` | 100 | período do snapshot para o host | também limita a espera do RX entre publicações |
+| `RTLS_GATEWAY_PUBLISH_MS` | 100 (10–10000) | período máximo entre snapshots, sem posição nova | mantém `age_ms` e expiração em dia no host; também limita a espera do RX |
+| `RTLS_GATEWAY_PUBLISH_ON_POSITION` | `y` | snapshot a cada POSITION que muda a tabela | desligado, a posição espera em média meio período (~62 ms medidos no T6.6) |
+| `RTLS_GATEWAY_PUBLISH_MIN_MS` | 10 (0–1000) | intervalo mínimo entre snapshots | maior junta posições e alivia o host; menor que a leitura do host (~6 ms com 3 páginas) faz o host recomeçar a leitura |
 | `RTLS_GATEWAY_CSV_OUTPUT` | `y` | linha `P,...` por POSITION na UART | não bloqueia o rádio (log diferido); cada linha ocupa ~6 ms de UART, então com 8 tags a 10 Hz a UART fica ~50 % ocupada. Para produção, desligue: o host recebe pelo SPI |
 | `RTLS_GATEWAY_STATS_PERIOD_S` | 10 (0 desliga) | resumo `GW:` por tag | os contadores zeram a cada resumo |
 | `RTLS_GATEWAY_SIM_TAGS` | 0 (0–32) | tags sintéticas no snapshot para o host | só para teste (T6.3/T6.4); em uso normal fica 0 |
@@ -880,6 +883,7 @@ Lidos por `rtls_loc_default_cfg()` na tag. Só a tag usa.
 | Constante | Valor | Onde | Por quê |
 |-----------|-------|------|---------|
 | `TWR_RX_GUARD_US` | 300 µs | `lib/twr/twr_internal.h` | o RX liga antes do slot para pegar o preâmbulo |
+| `TWR_REPORT_TAIL_US` | 200 µs | `lib/twr/twr_internal.h` | a janela de REPORTs fecha isso depois do slot da última âncora que respondeu, contado do FINAL; o REPORT tem 22 B a mais que o RESP (~30 µs) |
 | `TWR_RESP_TAIL_US` | 150 µs | `lib/twr/twr_internal.h` | a janela de RESPs fecha isso depois do último slot (fim do quadro + IRQ); maior come a folga do FINAL, menor arrisca perder o último RESP |
 | `RANGE_MIN_M` / `RANGE_MAX_M` | −1 m / 300 m | `twr_initiator.c` | descarta distâncias corrompidas |
 | `DW_TX_TIMEOUT` / `DW_DELAYED_TX_TIMEOUT` | 5 ms / 50 ms | `dw1000.c` | prazo para o fim do TX; TX atrasado deve ser < 50 ms à frente |
@@ -916,7 +920,7 @@ Kconfig; `rtls set` grava na NVS. Chaves do M12
 Fora do registro no M8 (compilados): os tempos do DS-TWR, a correção por
 RSL, o TDMA e a taxa da tag. Mudar `REPLY_DELAY_US`/`SLOT_US` num nó só
 quebraria a rede; isso fica para a mudança coordenada do M12.
-| Versão do gateway | 0.6.0 | `apps/gateway/VERSION` | anunciada no `RTLS_INFO_GET`; suba a cada marco que mudar o protocolo |
+| Versão do gateway | 0.6.1 | `apps/gateway/VERSION` | anunciada no `RTLS_INFO_GET`; suba a cada marco que mudar o protocolo |
 | `RTLS_LOC_MAX_STATES` / `RTLS_MAT_MAX` | 6 | `loc.h`, `loc_mat.h` | estado 3D [p; v]; tamanho fixo das matrizes |
 | `LOC_GN_ITERS` / `LOC_GN_STOP_M` | 3 / 0,1 mm | `loc.c` | Gauss-Newton após o LS; para antes se o passo for menor |
 | `LOC_TIMEOUT_MS` | 1000 ms | `loc.c` | sem nenhuma distância aceita por esse tempo, reinicializa |
