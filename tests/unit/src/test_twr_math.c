@@ -125,6 +125,24 @@ ZTEST(twr_math, test_resp_window_counted_from_poll)
 }
 
 /*
+ * T3.0b: a janela de REPORTs usa a mesma conta, contada do FINAL, até o slot
+ * da última âncora que respondeu (índice + 1) e com cauda de 200 µs
+ * (TWR_REPORT_TAIL_US).
+ */
+ZTEST(twr_math, test_report_window_counted_from_final)
+{
+	/* 4 âncoras, a thread volta do FINAL 140 µs depois: fecha 4200 µs após o FINAL. */
+	zassert_equal(rtls_twr_resp_wait_us(1000, 1000, 4, 200, 140), 4060);
+
+	/* A espera antiga ia a T_reply + N·T_slot + 500 µs depois da volta da thread:
+	 * 140 + 1000 + 4000 + 500 = 5640 µs. A nova economiza 1440 µs. */
+	zassert_equal((140 + 1000 + 4 * 1000 + 500) - (140 + 4060), 1440);
+
+	/* Só as âncoras 0 e 1 responderam: a janela fecha no slot 1. */
+	zassert_equal(rtls_twr_resp_wait_us(1000, 1000, 2, 200, 140), 2060);
+}
+
+/*
  * Correção de viés por RSL (APS011). Valores esperados calculados à mão:
  * RSL(d) = -14,3 + 169,5362 - 218,2284 - 20 log10(d) = -62,992 - 20 log10(d).
  */

@@ -118,18 +118,41 @@ static int collect_responses(struct resp_slot resp[], uint8_t n, uint64_t poll_t
 	return received;
 }
 
-/* Recebe os REPORTs e calcula a distância de cada âncora que respondeu. */
+/*
+ * Recebe os REPORTs e calcula a distância de cada âncora que respondeu. Como a
+ * de RESPs, a janela é contada do FINAL pelo relógio do DW1000 e fecha
+ * TWR_REPORT_TAIL_US depois do slot da última âncora que respondeu, ou assim
+ * que chega o REPORT dela: os slots anteriores já passaram. A espera antiga,
+ * T_reply + N·T_slot + margem a partir da volta da thread, alongava a rodada
+ * em ~1,3 ms sempre que faltava um REPORT.
+ */
 static void collect_reports(struct resp_slot resp[], uint8_t n, int expected, uint64_t poll_tx,
 			    uint64_t final_tx, struct rtls_range_set *out)
 {
-	const k_timepoint_t deadline =
-		sys_timepoint_calc(K_USEC(TWR_REPLY_US + n * TWR_SLOT_US + TWR_MARGIN_US));
 	struct rtls_twr_intervals iv;
 	struct rtls_msg_report msg;
 	struct rtls_mac_hdr hdr;
 	struct rtls_range *range;
+	k_timepoint_t deadline;
+	uint32_t since_final_us;
 	float distance;
+	int last = -1;
 	int idx;
+
+	for (int i = 0; i < n; i++) {
+		if (resp[i].ok) {
+			last = i;
+		}
+	}
+	if (last < 0) {
+		return;
+	}
+
+	/* A diferença tem no máximo 40 bits (~17 s) e cabe em 32 bits em µs. */
+	since_final_us =
+		(uint32_t)rtls_dw_ticks_to_us(rtls_dw_ts_diff(dw1000_sys_time(), final_tx));
+	deadline = sys_timepoint_calc(K_USEC(rtls_twr_resp_wait_us(
+		TWR_REPLY_US, TWR_SLOT_US, (uint8_t)(last + 1), TWR_REPORT_TAIL_US, since_final_us)));
 
 	for (int got = 0; got < expected;) {
 		if (twr_recv(initiator_cfg.pan_id, RTLS_MSG_REPORT, deadline, &hdr, &msg,
@@ -150,6 +173,9 @@ static void collect_reports(struct resp_slot resp[], uint8_t n, int expected, ui
 		distance = (float)rtls_twr_tof_to_m(rtls_twr_ds_tof(&iv));
 		if (distance < RANGE_MIN_M || distance > RANGE_MAX_M) {
 			initiator_stats.anchors[idx].invalid++;
+			if (idx == last) {
+				break;
+			}
 			continue;
 		}
 
@@ -164,6 +190,10 @@ static void collect_reports(struct resp_slot resp[], uint8_t n, int expected, ui
 			range->anchor_pos_mm[k] = msg.pos_mm[k];
 		}
 		initiator_stats.anchors[idx].range_ok++;
+
+		if (idx == last) {
+			break;
+		}
 	}
 }
 

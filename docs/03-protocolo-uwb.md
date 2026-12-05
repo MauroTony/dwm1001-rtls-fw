@@ -128,7 +128,12 @@ Com `T_reply = 1,0 ms`, `T_slot = 1,0 ms` e N = 4 âncoras:
   esperava a janela depois de ler o último RESP, e o FINAL perdia o prazo em
   ~3 % dessas rodadas
   ([defeito do T3.3](08-etapas-e-testes.md#defeito-encontrado-no-t33-02122026)).
-- A janela de REPORTs vai até `T_reply + N·T_slot + CONFIG_RTLS_TWR_RX_MARGIN_US`.
+- A janela de REPORTs também é contada pelo relógio do DW1000, a partir do
+  **FINAL**, e fecha 200 µs depois do slot da última âncora que respondeu,
+  ou assim que chega o REPORT dela: `T_reply + i_max·T_slot + 200 µs`. A
+  espera antiga, `T_reply + N·T_slot + RX_MARGIN_US` contada da volta da
+  thread, alongava a rodada em ~1,4 ms sempre que faltava um REPORT (T3.3:
+  rodadas de até 11,6 ms num slot de TDMA de 12 ms).
 
 ## 5. Acesso ao meio
 

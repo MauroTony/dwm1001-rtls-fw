@@ -31,6 +31,13 @@
  */
 #define TWR_RESP_TAIL_US 150
 
+/*
+ * A janela de REPORTs fecha este tempo depois do instante do slot da última
+ * âncora que respondeu, contado do FINAL. O REPORT tem 22 bytes a mais que o
+ * RESP (~30 µs a 6,8 Mbps), então a cauda é maior que a da janela de RESPs.
+ */
+#define TWR_REPORT_TAIL_US 200
+
 /** Monta o quadro (cabeçalho MAC + mensagem) e transmite. */
 int twr_send(uint16_t pan_id, uint16_t src, uint16_t dst, const void *msg, size_t msg_len,
 	     const struct dw1000_tx_opts *opts, uint64_t *tx_ts);
